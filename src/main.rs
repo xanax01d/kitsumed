@@ -116,6 +116,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     log::info!("Connecting to PostgreSQL at {database_url}...");
     let pool = PgPoolOptions::new()
         .max_connections(10)
+        .test_before_acquire(true)
+        .idle_timeout(std::time::Duration::from_secs(300))
         .connect(&database_url)
         .await?;
 

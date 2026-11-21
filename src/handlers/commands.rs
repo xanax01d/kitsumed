@@ -205,6 +205,9 @@ pub async fn handle_message(
     let text = msg.text().unwrap_or("").trim();
 
     if let Some(u) = msg.from.as_ref() {
+        if u.is_bot {
+            return Ok(());
+        }
         let _ = upsert_user(&pool, user_id, u.username.as_deref(), Some(&u.first_name), None).await;
     }
     let lang = get_user_language(&pool, user_id).await;

@@ -126,20 +126,41 @@ pub async fn upsert_user(
     Ok(())
 }
 
-pub async fn get_user_language(pool: &PgPool, user_id: i64) -> String {
-    let row: Result<Option<(Option<String>,)>, _> = sqlx::query_as(
-        "SELECT language FROM users WHERE user_id = $1;"
-    )
-    .bind(user_id)
-    .fetch_optional(pool)
-    .await;
-
-    if let Ok(Some((Some(lang),))) = row {
-        if !lang.trim().is_empty() {
-            return lang;
+async fn fetch_user_string_field(
+    pool: &PgPool,
+    sql: &str,
+    user_id: i64,
+    field_name: &str,
+    default_val: &str,
+) -> String {
+    for attempt in 0..2 {
+        match sqlx::query_as::<_, (Option<String>,)>(sql)
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await
+        {
+            Ok(Some((Some(val),))) if !val.trim().is_empty() => return val,
+            Ok(_) => return default_val.to_string(),
+            Err(e) => {
+                log::warn!(
+                    "DB error reading {field_name} for user {user_id} (attempt {}): {e}",
+                    attempt + 1
+                );
+            }
         }
     }
-    "ru".to_string()
+    default_val.to_string()
+}
+
+pub async fn get_user_language(pool: &PgPool, user_id: i64) -> String {
+    fetch_user_string_field(
+        pool,
+        "SELECT language FROM users WHERE user_id = $1;",
+        user_id,
+        "language",
+        "ru",
+    )
+    .await
 }
 
 pub async fn set_user_language(pool: &PgPool, user_id: i64, lang: &str) -> Result<bool, sqlx::Error> {
@@ -440,19 +461,14 @@ pub async fn get_user_reminder(pool: &PgPool, user_id: i64) -> Result<UserRemind
 }
 
 pub async fn get_user_timezone(pool: &PgPool, user_id: i64) -> String {
-    let row: Result<Option<(Option<String>,)>, _> = sqlx::query_as(
-        "SELECT timezone FROM users WHERE user_id = $1;"
+    fetch_user_string_field(
+        pool,
+        "SELECT timezone FROM users WHERE user_id = $1;",
+        user_id,
+        "timezone",
+        "Europe/Moscow",
     )
-    .bind(user_id)
-    .fetch_optional(pool)
-    .await;
-
-    if let Ok(Some((Some(tz),))) = row {
-        if !tz.trim().is_empty() {
-            return tz;
-        }
-    }
-    "Europe/Moscow".to_string()
+    .await
 }
 
 pub async fn set_user_reminder(
